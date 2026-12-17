@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Grandparent Fall Detection</title>
+<style>
+  /* ---------- Design tokens ---------- */
+  :root{
+    --bg:#eef1ee; --panel:#fbfcfb; --ink:#1d2a27; --muted:#5f6f6a; --line:#cfd8d3;
+    --normal:#1f6f5c; --normal-bg:#dcefe9;
+    --fall:#b4432f; --fall-bg:#f7e1da;
+    --ok:#2e8b57; --warn:#c0841a;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);line-height:1.45}
+  header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;
+    padding:16px 28px;background:var(--panel);border-bottom:1px solid var(--line)}
+  h1{font-size:1.25rem;margin:0}
+  h2{font-size:1rem;margin:0 0 10px}
+  main{max-width:1180px;margin:0 auto;padding:20px 28px 48px;display:grid;gap:18px}
+  .row{display:grid;gap:18px}
+  .two{grid-template-columns:1fr 1fr}
+  @media (max-width:820px){.two{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  button{font:inherit;padding:8px 14px;border-radius:7px;border:1px solid var(--line);
+    background:#fff;color:var(--ink);cursor:pointer}
+  button:hover:not(:disabled){border-color:var(--ink)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button:focus-visible{outline:3px solid #7aa7ff;outline-offset:2px}
+  .primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .b-normal{background:var(--normal);color:#fff;border-color:var(--normal)}
+  .b-fall{background:var(--fall);color:#fff;border-color:var(--fall)}
+  #status{display:inline-flex;align-items:center;gap:8px;font-weight:600}
+  #dot{width:11px;height:11px;border-radius:50%;background:#9aa7a2}
+  #dot.on{background:var(--ok)} #dot.err{background:var(--fall)}
+  #error{display:none;margin-top:8px;padding:9px 12px;border-radius:7px;background:var(--fall-bg);color:#7a2615}
+  #error.show{display:block}
+  #note{min-height:1.3em;margin:6px 0 0;color:var(--muted);font-size:.9rem}
+  .live{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .val{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  .val small{display:block;color:var(--muted)}
+  .val b{font:600 1.3rem ui-monospace,Consolas,monospace}
+  .meta{color:var(--muted);font-size:.88rem;margin-top:8px}
+  .rec h2{display:flex;justify-content:space-between}
+  .rec.normal{border-top:5px solid var(--normal)} .rec.fall{border-top:5px solid var(--fall)}
+  .timer{font:600 2rem ui-monospace,Consolas,monospace;margin:4px 0}
+  .counts{display:flex;flex-wrap:wrap;gap:12px}
+  .count{flex:1;min-width:120px;padding:10px 14px;border-radius:8px;background:#fff;border:1px solid var(--line)}
+  .count b{font-size:1.6rem;display:block}
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+  .tag{padding:2px 9px;border-radius:99px;font-weight:600;font-size:.82rem}
+  .tag.NORMAL{background:var(--normal-bg);color:var(--normal)}
+  .tag.FALL{background:var(--fall-bg);color:var(--fall)}
+  .tbl{overflow-x:auto}
+  #preview td{font:.85rem ui-monospace,Consolas,monospace}
+  .empty{color:var(--muted);padding:10px 0}
+
+  /* ---------- Step 3 additions ---------- */
+  h2.step{font-size:1.1rem;margin:14px 0 -6px;padding-left:10px;border-left:5px solid var(--ink)}
+  canvas{width:100%;height:150px;background:#fff;border:1px solid var(--line);border-radius:8px;display:block}
+  .charts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  @media (max-width:820px){.charts{grid-template-columns:1fr}}
+  .legend{font-size:.8rem;color:var(--muted);margin-bottom:3px}
+  #detState{font-size:2rem;font-weight:700;padding:14px 18px;border-radius:10px;text-align:center;border:2px solid var(--line);background:#fff}
+  #detState.NORMAL{background:var(--normal-bg);color:var(--normal);border-color:var(--normal)}
+  #detState.POSSIBLE{background:#fbefd2;color:#7a5200;border-color:var(--warn)}
+  #detState.FALL{background:var(--fall);color:#fff;border-color:var(--fall)}
+  .cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+  .cfg label{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:.88rem}
+  .cfg input{width:84px;padding:4px 6px}
+  .modebar label{margin-right:16px;font-weight:600}
+  .badge{display:inline-block;padding:3px 10px;border-radius:99px;font-weight:700;font-size:.85rem;background:#fbefd2;color:#7a5200}
+  #events{margin:8px 0 0;padding-left:20px;font-size:.9rem}
+  .safety{margin:0;padding:8px 12px;border-radius:7px;background:#fbefd2;color:#5c3f00;font-size:.9rem}
+  .step3 ol,.step3 ul{margin:6px 0;padding-left:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Grandparent Fall Detection</h1>
+  <div class="bar">
+    <span id="status"><span id="dot"></span><span id="statusText">Disconnected</span></span>
+    <button id="btnConnect" class="primary">Connect ESP32</button>
+    <button id="btnDisconnect" disabled>Disconnect</button>
+    <button id="btnReset">Reset session</button>
+  </div>
+</header>
+
+<main>
+  <div id="error" role="alert"></div>
+
+  <h2 class="step">Step 1: ESP32 connection</h2>
+  <section class="panel">
+    <h2>Live sensor values</h2>
+    <div class="live">
+      <div class="val"><small>accX (m/s²)</small><b id="vAccX">–</b></div>
+      <div class="val"><small>accY (m/s²)</small><b id="vAccY">–</b></div>
+      <div class="val"><small>accZ (m/s²)</small><b id="vAccZ">–</b></div>
+      <div class="val"><small>gyroX (°/s)</small><b id="vGyroX">–</b></div>
+      <div class="val"><small>gyroY (°/s)</small><b id="vGyroY">–</b></div>
+      <div class="val"><small>gyroZ (°/s)</small><b id="vGyroZ">–</b></div>
+    </div>
+    <div class="meta">Timestamp: <span id="vTs">–</span> ms · Rate: <span id="vHz">0</span> Hz · Rejected lines: <span id="vBad">0</span> · Serial: <span id="vSerial">idle</span></div>
+    <div class="charts">
+      <div><div class="legend">Accelerometer (m/s²): red X, green Y, blue Z</div><canvas id="chA"></canvas></div>
+      <div><div class="legend">Gyroscope (°/s): red X, green Y, blue Z</div><canvas id="chG"></canvas></div>
+    </div>
+  </section>
+
+  <h2 class="step">Step 2: Dataset collection</h2>
+  <div class="row two">
+    <section class="panel rec normal" id="panelNORMAL">
+      <h2>NORMAL data <span class="tag NORMAL">NORMAL</span></h2>
+      <p class="meta">Record everyday movement: walking, sitting, standing, lying down on purpose.</p>
+      <div class="timer" id="timerNORMAL">00:00.0</div>
+      <div class="meta" id="rowsNORMAL">0 readings</div>
+      <div class="bar" style="margin-top:10px">
+        <button class="b-normal" id="startNORMAL" disabled>Start NORMAL Recording</button>
+        <button id="stopNORMAL" disabled>Stop Recording</button>
+      </div>
+    </section>
+    <section class="panel rec fall" id="panelFALL">
+      <h2>FALL data <span class="tag FALL">FALL</span></h2>
+      <p class="meta">Record one simulated fall per sample, onto a safe mat. Never fake the data.</p>
+      <div class="timer" id="timerFALL">00:00.0</div>
+      <div class="meta" id="rowsFALL">0 readings</div>
+      <div class="bar" style="margin-top:10px">
+        <button class="b-fall" id="startFALL" disabled>Start FALL Recording</button>
+        <button id="stopFALL" disabled>Stop Recording</button>
+      </div>
+    </section>
+  </div>
+  <p id="note" role="status"></p>
+
+  <section class="panel">
+    <h2>Dataset</h2>
+    <div class="counts">
+      <div class="count"><b id="cNORMAL">0</b>NORMAL samples</div>
+      <div class="count"><b id="cFALL">0</b>FALL samples</div>
+      <div class="count"><b id="cTOTAL">0</b>Total recordings</div>
+    </div>
+    <div class="bar" style="margin:12px 0">
+      <button class="primary" id="btnZip">Download All Samples (ZIP)</button>
+      <button id="btnVerify">Verify dataset</button>
+    </div>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Label</th><th>Sample ID</th><th>Readings</th><th>Duration</th><th>Saved</th><th>Actions</th></tr></thead>
+        <tbody id="list"></tbody>
+      </table>
+    </div>
+    <div id="emptyMsg" class="empty">No recordings yet. Connect the ESP32, then start a NORMAL or FALL recording.</div>
+  </section>
+
+  <section class="panel" id="previewPanel" hidden>
+    <h2 id="previewTitle">Preview</h2>
+    <div class="tbl"><table id="preview"></table></div>
+  </section>
+<h2 class="step">Step 3: Live fall testing</h2>
+  <section class="panel step3" id="step3">
+    <p class="safety">Test only with supervised, controlled movements on a padded surface such as a mat. Never perform a dangerous real fall.</p>
+    <div class="modebar bar" style="margin:12px 0">
+      <label><input type="radio" name="mode" value="A" checked> Mode A: Preliminary sensor test (rule-based, not AI)</label>
+      <label><input type="radio" name="mode" value="B"> Mode B: Actual AI model</label>
+    </div>
+
+    <div id="modeA">
+      <p class="meta" style="margin:0 0 8px"><b>Preliminary rule-based test.</b> This uses simple thresholds on live readings. It is not AI and not a trained model, so it can be wrong.</p>
+      <div id="detState" class="NORMAL" role="status">NORMAL</div>
+      <div class="meta" id="detDetail">Waiting for sensor data.</div>
+      <div class="live" style="margin-top:12px">
+        <div class="val"><small>accX (m/s²)</small><b id="tAx">–</b></div>
+        <div class="val"><small>accY (m/s²)</small><b id="tAy">–</b></div>
+        <div class="val"><small>accZ (m/s²)</small><b id="tAz">–</b></div>
+        <div class="val"><small>gyroX (°/s)</small><b id="tGx">–</b></div>
+        <div class="val"><small>gyroY (°/s)</small><b id="tGy">–</b></div>
+        <div class="val"><small>gyroZ (°/s)</small><b id="tGz">–</b></div>
+        <div class="val"><small>Total acceleration (m/s²)</small><b id="tAm">–</b></div>
+        <div class="val"><small>Total rotation (°/s)</small><b id="tGm">–</b></div>
+        <div class="val"><small>AI confidence</small><b>n/a</b></div>
+      </div>
+      <div class="bar" style="margin:12px 0">
+        <button id="btnClear">Clear alert</button>
+        <button id="btnMute">Mute voice</button>
+      </div>
+      <h2>Detection settings</h2>
+      <div class="cfg">
+        <label>Free-fall: acceleration below (m/s²)<input id="cfgFree" type="number" value="4" step="0.5" min="0"></label>
+        <label>Impact: acceleration above (m/s²)<input id="cfgImpact" type="number" value="25" step="1" min="0"></label>
+        <label>Fast rotation above (°/s)<input id="cfgRot" type="number" value="250" step="10" min="0"></label>
+        <label>Consecutive readings needed<input id="cfgN" type="number" value="3" step="1" min="1"></label>
+        <label>Pattern-to-impact window (ms)<input id="cfgWin" type="number" value="1500" step="100" min="100"></label>
+        <label>Stillness: acceleration within ± of 9.81<input id="cfgBand" type="number" value="1.5" step="0.1" min="0"></label>
+        <label>Stillness: rotation below (°/s)<input id="cfgStillRot" type="number" value="30" step="5" min="0"></label>
+        <label>Stillness duration after impact (ms)<input id="cfgStill" type="number" value="2000" step="100" min="100"></label>
+        <label>Fall alert cooldown (s)<input id="cfgCool" type="number" value="10" step="1" min="0"></label>
+      </div>
+      <p class="meta">FALL DOWN needs three things in order: a free-fall or fast-rotation pattern, then an impact inside the window, then stillness for the set duration. One odd reading is never enough.</p>
+      <h2>Events</h2>
+      <ol id="events"><li>No events yet.</li></ol>
+    </div>
+
+    <div id="modeB" hidden>
+      <p><span class="badge" id="aiStatus">AI MODEL: NOT TRAINED / NOT CONNECTED</span></p>
+      <div class="live"><div class="val"><small>AI prediction</small><b>none</b></div><div class="val"><small>AI confidence</small><b>none</b></div></div>
+      <p class="meta">No model is connected, so the app shows no predictions and no confidence values.</p>
+      <h2>How the real model will be added</h2>
+      <ol>
+        <li>Export the separate CSV files from Step 2 (use the ZIP button) and upload them to an Edge Impulse project. The filename before the first dot (NORMAL or FALL) can be used as the label.</li>
+        <li>Create an impulse for time-series data, train a classifier, and check it with Edge Impulse model testing.</li>
+        <li>In Deployment, export the Arduino library. Its files and function names are generated by your project.</li>
+        <li>Share the exported library and its example with me. The firmware will then run the real model on the ESP32 and report its result over serial, and this panel will be wired to that output.</li>
+      </ol>
+      <p class="meta">Until then this panel stays in the NOT CONNECTED state.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* =====================================================================
+   Constants
+   ===================================================================== */
+const HEADER = "timestamp,accX,accY,accZ,gyroX,gyroY,gyroZ"; // exact CSV header
+const MIN_ROWS = 50;            // a recording needs >= 50 readings (~1 s at 50 Hz)
+const LABELS = ["NORMAL", "FALL"];
+const $ = id => document.getElementById(id);
+
+/* =====================================================================
+   IndexedDB: each recording is ONE record in the "samples" store.
+   Record = { id, label, createdAt, rows:[[ts,ax,ay,az,gx,gy,gz],...] }
+   ===================================================================== */
+let db;
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("fallDatasetDB", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("samples", { keyPath: "id" });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function tx(mode, fn) {
+  return new Promise((resolve, reject) => {
+    const t = db.transaction("samples", mode);
+    const r = fn(t.objectStore("samples"));
+    t.oncomplete = () => resolve(r && r.result);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+  });
+}
+const dbAll = async () => (await tx("readonly", s => s.getAll())) || [];
+const dbPut = rec => tx("readwrite", s => s.put(rec));
+const dbDel = id => tx("readwrite", s => s.delete(id));
+
+/* =====================================================================
+   Naming helpers. Numbers use (highest existing number + 1) so a deleted
+   sample's number is never reused and filenames never collide.
+   ===================================================================== */
+const pad = n => String(n).padStart(2, "0");
+function nextSampleId(label, all) {
+  let max = 0;
+  for (const s of all) {
+    if (s.label !== label) continue;
+    const m = s.id.match(/_SAMPLE_(\d+)$/);
+    if (m) max = Math.max(max, parseInt(m[1], 10));
+  }
+  return `${label}_SAMPLE_${pad(max + 1)}`;
+}
+const fileName = s => `${s.label}.${s.id}.csv`;   // e.g. FALL.FALL_SAMPLE_01.csv
+const toCsv = s => HEADER + "\n" + s.rows.map(r => r.join(",")).join("\n") + "\n";
+
+/* =====================================================================
+   Web Serial connection and parsing
+   ===================================================================== */
+let port, reader, keepReading = false, closedPromise;
+let latest = null, badLines = 0, hzCount = 0;
+let rec = null;   // active recording: { label, rows, startedAt } or null
+
+function showError(msg) { const e = $("error"); e.textContent = msg; e.classList.toggle("show", !!msg); }
+function setStatus(text, cls) { $("statusText").textContent = text; $("dot").className = cls || ""; }
+function note(msg) { $("note").textContent = msg; }
+
+// Parse one CSV line into 7 numbers, or return null if it is not a valid reading
+function parseLine(line) {
+  const p = line.trim().split(",");
+  if (p.length !== 7) return null;
+  const nums = p.map(Number);
+  if (p.some(x => x.trim() === "") || nums.some(n => !Number.isFinite(n))) return null;
+  return nums;
+}
+
+async function connect() {
+  showError("");
+  if (!("serial" in navigator)) {
+    showError("Web Serial is not supported in this browser. Open this page in Chrome or Edge on a laptop, using http://localhost (Live Server).");
+    return;
+  }
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+  } catch (err) {
+    port = null;
+    setStatus("Disconnected", "err");
+    showError(err.name === "NotFoundError"
+      ? "No port selected. Click Connect ESP32 and choose the ESP32 serial port."
+      : "Could not open the port: " + err.message + ". Close Arduino Serial Monitor or any other program using it, then try again.");
+    return;
+  }
+  setStatus("Connected (waiting for data…)", "on");
+  $("btnConnect").disabled = true; $("btnDisconnect").disabled = false;
+  updateButtons();
+  keepReading = true;
+  closedPromise = readLoop();
+}
+
+async function readLoop() {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (port.readable && keepReading) {
+      reader = port.readable.getReader();
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let idx;
+          while ((idx = buffer.indexOf("\n")) >= 0) {       // handle complete lines only
+            handleLine(buffer.slice(0, idx));
+            buffer = buffer.slice(idx + 1);
+          }
+          if (buffer.length > 2000) buffer = "";           // protect against garbage without newlines
+        }
+      } finally { reader.releaseLock(); }
+    }
+  } catch (err) {
+    showError("Connection lost: " + err.message + ". Check the USB cable and reconnect.");
+  }
+  await finishDisconnect();
+}
+
+function handleLine(line) {
+  const v = parseLine(line);
+  if (!v) { if (line.trim()) badLines++; return; }  // ignore boot messages / partial lines
+  latest = v; hzCount++; onReading(v);
+  if (rec) rec.rows.push(v);                         // store the real reading as-is
+}
+
+async function disconnect() {
+  keepReading = false;
+  try { if (reader) await reader.cancel(); } catch (_) {}
+  await closedPromise;
+}
+
+async function finishDisconnect() {
+  // If a recording was running, stop and validate it before the port goes away
+  if (rec) await stopRecording("Connection ended during recording. ");
+  try { if (port) await port.close(); } catch (_) {}
+  port = null; reader = null; keepReading = false; latest = null; resetDetector();
+  setStatus("Disconnected", ""); $("btnConnect").disabled = false; $("btnDisconnect").disabled = true;
+  updateButtons();
+}
+
+// Refresh live values ~10 times/second and compute the data rate
+setInterval(() => {
+  if (latest) {
+    const [ts, ax, ay, az, gx, gy, gz] = latest;
+    $("vTs").textContent = ts;
+    [["vAccX", ax], ["vAccY", ay], ["vAccZ", az], ["vGyroX", gx], ["vGyroY", gy], ["vGyroZ", gz]]
+      .forEach(([id, n]) => $(id).textContent = n.toFixed(2));
+    if (port) setStatus("Connected · receiving data", "on");
+  } else {
+    ["vAccX","vAccY","vAccZ","vGyroX","vGyroY","vGyroZ"].forEach(id => $(id).textContent = "–");
+    $("vTs").textContent = "–";
+  }
+  $("vBad").textContent = badLines;
+  if (rec) {
+    const sec = (performance.now() - rec.startedAt) / 1000;
+    $("timer" + rec.label).textContent = `${pad(Math.floor(sec / 60))}:${pad(Math.floor(sec % 60))}.${Math.floor((sec % 1) * 10)}`;
+    $("rows" + rec.label).textContent = rec.rows.length + " readings";
+  }
+}, 100);
+setInterval(() => { $("vHz").textContent = hzCount; hzCount = 0; }, 1000);
+
+/* =====================================================================
+   Recording. The label comes from the button pressed and is never edited.
+   ===================================================================== */
+function updateButtons() {
+  const live = !!port;
+  for (const L of LABELS) {
+    $("start" + L).disabled = !live || !!rec;
+    $("stop" + L).disabled = !rec || rec.label !== L;
+  }
+}
+
+function startRecording(label) {
+  if (!port || rec) return;
+  if (!latest) { note("No sensor data is arriving yet. Check wiring and firmware, then try again."); return; }
+  rec = { label, rows: [], startedAt: performance.now() };
+  note(`Recording ${label}… press Stop Recording when the movement is finished.`);
+  updateButtons();
+}
+
+async function stopRecording(prefix = "") {
+  if (!rec) return;
+  const { label, rows } = rec;
+  rec = null; updateButtons();
+  // Validation: reject empty or too-short recordings (nothing is saved)
+  if (rows.length < MIN_ROWS) {
+    note(`${prefix}Not saved: only ${rows.length} readings (minimum ${MIN_ROWS}). Record for at least 1–2 seconds.`);
+    return;
+  }
+  const all = await dbAll();
+  const sample = { id: nextSampleId(label, all), label, createdAt: new Date().toISOString(), rows };
+  try {
+    await dbPut(sample);
+    note(`${prefix}Saved ${sample.id} (${label}, ${rows.length} readings).`);
+  } catch (err) {
+    showError("Could not save to the browser database: " + err.message);
+  }
+  await refresh();
+}
+
+LABELS.forEach(L => {
+  $("start" + L).onclick = () => startRecording(L);
+  $("stop" + L).onclick = () => stopRecording();
+});
+$("btnConnect").onclick = connect;
+$("btnDisconnect").onclick = disconnect;
+
+/* =====================================================================
+   Dataset list, preview, delete, export
+   ===================================================================== */
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const durSec = s => ((s.rows[s.rows.length - 1][0] - s.rows[0][0]) / 1000).toFixed(1) + " s";
+
+async function refresh() {
+  const all = (await dbAll()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const n = L => all.filter(s => s.label === L).length;
+  $("cNORMAL").textContent = n("NORMAL"); $("cFALL").textContent = n("FALL"); $("cTOTAL").textContent = all.length;
+  $("emptyMsg").style.display = all.length ? "none" : "block";
+  $("list").innerHTML = all.map(s => `
+    <tr><td><span class="tag ${s.label}">${s.label}</span></td><td>${s.id}</td><td>${s.rows.length}</td>
+    <td>${durSec(s)}</td><td>${new Date(s.createdAt).toLocaleString()}</td>
+    <td class="bar"><button data-a="prev" data-id="${s.id}">Preview</button>
+    <button data-a="csv" data-id="${s.id}">Export CSV</button>
+    <button data-a="del" data-id="${s.id}">Delete</button></td></tr>`).join("");
+}
+
+$("list").onclick = async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const s = (await dbAll()).find(x => x.id === b.dataset.id); if (!s) return;
+  if (b.dataset.a === "csv") download(new Blob([toCsv(s)], { type: "text/csv" }), fileName(s));
+  if (b.dataset.a === "del" && confirm(`Delete ${s.id}? This cannot be undone.`)) {
+    await dbDel(s.id); $("previewPanel").hidden = true; note(`Deleted ${s.id}.`); await refresh();
+  }
+  if (b.dataset.a === "prev") {
+    $("previewTitle").textContent = `Preview: ${fileName(s)} (first 10 of ${s.rows.length} readings, label ${s.label})`;
+    $("preview").innerHTML = "<tr>" + HEADER.split(",").map(h => `<th>${h}</th>`).join("") + "</tr>" +
+      s.rows.slice(0, 10).map(r => "<tr>" + r.map(x => `<td>${x}</td>`).join("") + "</tr>").join("");
+    $("previewPanel").hidden = false;
+  }
+};
+
+/* =====================================================================
+   Minimal ZIP writer (no compression, no external library).
+   Each sample becomes its own CSV file inside the ZIP.
+   ===================================================================== */
+const CRC_TABLE = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(bytes) { let c = 0xFFFFFFFF; for (const b of bytes) c = CRC_TABLE[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+
+function buildZip(files) {               // files: [{name, text}]
+  const enc = new TextEncoder(), parts = [], central = [];
+  let offset = 0;
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  for (const f of files) {
+    const name = enc.encode(f.name), data = enc.encode(f.text), crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true); lh.setUint32(14, crc, true);
+    lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true);
+    lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+    parts.push(lh.buffer, name, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true);
+    ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true); ch.setUint32(16, crc, true);
+    ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+    ch.setUint16(28, name.length, true); ch.setUint32(42, offset, true);
+    central.push(ch.buffer, name);
+    offset += 30 + name.length + data.length;
+  }
+  const cdSize = central.reduce((a, p) => a + (p.byteLength ?? p.length), 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end.buffer], { type: "application/zip" });
+}
+
+$("btnZip").onclick = async () => {
+  const all = await dbAll();
+  if (!all.length) { note("Nothing to download yet. Record a sample first."); return; }
+  download(buildZip(all.map(s => ({ name: fileName(s), text: toCsv(s) }))), "fall_dataset_samples.zip");
+  note(`Downloaded ${all.length} separate CSV files in one ZIP.`);
+};
+
+/* =====================================================================
+   Dataset verification: checks labels, filenames, and CSV format
+   ===================================================================== */
+$("btnVerify").onclick = async () => {
+  const all = await dbAll(), problems = [], names = new Set();
+  for (const s of all) {
+    const name = fileName(s), csv = toCsv(s).trim().split("\n");
+    if (!LABELS.includes(s.label)) problems.push(`${s.id}: unknown label ${s.label}`);
+    if (!s.id.startsWith(s.label + "_SAMPLE_")) problems.push(`${s.id}: ID does not match label ${s.label}`);
+    if (names.has(name)) problems.push(`${name}: duplicate filename`);
+    names.add(name);
+    if (csv[0] !== HEADER) problems.push(`${name}: wrong header`);
+    if (csv.length - 1 !== s.rows.length) problems.push(`${name}: row count mismatch`);
+    if (s.rows.some(r => r.length !== 7 || r.some(x => !Number.isFinite(x)))) problems.push(`${name}: invalid row`);
+  }
+  note(problems.length ? "Problems found: " + problems.join("; ")
+    : `Verified ${all.length} samples: each is a separate CSV with the exact header, a unique filename, and its original label.`);
+};
+
+/* =====================================================================
+   Start-up
+   ===================================================================== */
+(async () => {
+  try { db = await openDb(); await refresh(); }
+  catch (err) { showError("IndexedDB is unavailable, so recordings cannot be saved: " + err.message); }
+  if (!("serial" in navigator)) showError("Web Serial needs Chrome or Edge, opened from http://localhost (for example VS Code Live Server).");
+})();
+
+/* =====================================================================
+   STEP 3: live testing
+   Mode A = preliminary rule-based detector (NOT AI).
+   Mode B = real AI model: not connected, so nothing is predicted.
+   ===================================================================== */
+const AI_MODEL = { connected: false };      // only becomes true after a real exported model is integrated
+const cfg = {};
+const det = { state: "NORMAL", phase: 0, lowCnt: 0, rotCnt: 0, patternTs: 0, impactTs: 0,
+              stillStart: 0, stillCnt: 0, possibleUntil: 0, cooldownUntil: 0, detail: "Waiting for sensor data." };
+const bufA = [], bufG = [], events = [];
+let cur = null, lastRxTs = 0, muted = false, mode = "A", lastSpeakTs = 0, lastPossible = "none", lastFall = "none";
+
+// Read settings from the inputs (invalid values fall back to defaults)
+function readCfg() {
+  const num = (id, d, min) => { const v = parseFloat($(id).value); return Number.isFinite(v) && v >= min ? v : d; };
+  cfg.free = num("cfgFree", 4, 0); cfg.impact = num("cfgImpact", 25, 0); cfg.rot = num("cfgRot", 250, 0);
+  cfg.n = Math.round(num("cfgN", 3, 1)); cfg.win = num("cfgWin", 1500, 100); cfg.band = num("cfgBand", 1.5, 0);
+  cfg.stillRot = num("cfgStillRot", 30, 0); cfg.still = num("cfgStill", 2000, 100); cfg.cool = num("cfgCool", 10, 0);
+}
+document.querySelectorAll(".cfg input").forEach(i => i.addEventListener("input", readCfg));
+readCfg();
+
+// Voice output: only on state changes, with a minimum gap (FALL always speaks)
+function speak(text, force) {
+  const now = performance.now();
+  if (muted || !("speechSynthesis" in window)) return;
+  if (!force && now - lastSpeakTs < 2500) return;
+  if (force) speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  lastSpeakTs = now;
+}
+$("btnMute").onclick = () => {
+  muted = !muted; $("btnMute").textContent = muted ? "Unmute voice" : "Mute voice";
+  if (muted && "speechSynthesis" in window) speechSynthesis.cancel();
+};
+
+function logEvent(text) {
+  events.unshift(new Date().toLocaleTimeString() + ": " + text);
+  if (events.length > 8) events.pop();
+  $("events").innerHTML = events.map(e => `<li>${e}</li>`).join("");
+}
+
+// Change state; logs and speaks only when the state actually changes
+function setState(next, detail) {
+  det.detail = detail;
+  if (det.state === next || (det.state === "FALL" && next !== "NORMAL")) return;
+  const wasNormal = det.state === "NORMAL";
+  det.state = next;
+  const t = new Date().toLocaleTimeString();
+  if (next === "POSSIBLE") { lastPossible = t; logEvent("POSSIBLE FALL (" + detail + ")"); speak("Possible fall detected"); }
+  if (next === "FALL") { lastFall = t; logEvent("FALL DOWN (" + detail + ")"); speak("Fall down detected. Please check immediately.", true); }
+  if (next === "NORMAL" && !wasNormal) { logEvent("Back to NORMAL"); speak("Normal"); }
+}
+
+function resetDetector() {
+  Object.assign(det, { state: "NORMAL", phase: 0, lowCnt: 0, rotCnt: 0, patternTs: 0, impactTs: 0, stillStart: 0,
+                       stillCnt: 0, possibleUntil: 0, cooldownUntil: 0, detail: "Waiting for sensor data." });
+  cur = null;
+}
+$("btnClear").onclick = () => {
+  if (det.state === "NORMAL") return;
+  det.state = "NORMAL"; det.phase = 0; det.detail = "Alert cleared by user."; logEvent("Alert cleared by user");
+};
+
+// Called for every valid reading from the ESP32
+function onReading(v) {
+  const now = performance.now();
+  lastRxTs = now;
+  const am = Math.hypot(v[1], v[2], v[3]), gm = Math.hypot(v[4], v[5], v[6]);
+  cur = { v, am, gm };
+  bufA.push([v[1], v[2], v[3]]); bufG.push([v[4], v[5], v[6]]);
+  if (bufA.length > 300) { bufA.shift(); bufG.shift(); }
+  if (mode === "A") runDetector(am, gm, now);
+}
+
+// Rule-based detector (preliminary, not AI): pattern -> impact -> stillness
+function runDetector(am, gm, now) {
+  const c = cfg;
+  // 1. Fall-like pattern: N consecutive free-fall or fast-rotation readings
+  det.lowCnt = am < c.free ? det.lowCnt + 1 : 0;
+  det.rotCnt = gm > c.rot ? det.rotCnt + 1 : 0;
+  if (det.lowCnt >= c.n || det.rotCnt >= c.n) {
+    det.patternTs = now;
+    if (det.phase === 0) det.phase = 1;
+    det.possibleUntil = now + c.win + 500;
+    setState("POSSIBLE", det.lowCnt >= c.n ? "free-fall pattern" : "fast rotation");
+  }
+  // 2. Impact: only counts as a fall step if it follows the pattern inside the window
+  if (am >= c.impact) {
+    if (det.phase === 1 && now - det.patternTs <= c.win) {
+      det.phase = 2; det.impactTs = now; det.stillStart = 0; det.stillCnt = 0;
+      det.possibleUntil = now + c.still + 3000;
+      setState("POSSIBLE", "impact after fall-like pattern, checking stillness");
+    } else if (det.phase === 0) {
+      det.possibleUntil = now + 2000;
+      setState("POSSIBLE", "strong impact without a fall-like pattern");
+    }
+  }
+  // 3. Post-impact stillness for the required duration
+  if (det.phase === 2 && now > det.impactTs) {
+    const still = Math.abs(am - 9.81) <= c.band && gm <= c.stillRot;
+    if (!still) { det.stillStart = 0; det.stillCnt = 0; }
+    else {
+      if (!det.stillStart) det.stillStart = now;
+      det.stillCnt++;
+      if (now - det.stillStart >= c.still && det.stillCnt >= c.n) {
+        det.phase = 0;
+        if (now >= det.cooldownUntil) { det.cooldownUntil = now + c.cool * 1000; setState("FALL", "pattern, impact, then stillness"); }
+        else { det.possibleUntil = now + 2000; setState("POSSIBLE", "fall alert suppressed by cooldown"); }
+      }
+    }
+  }
+  // 4. Expire stale phases and return to NORMAL
+  if (det.phase === 1 && now - det.patternTs > c.win && det.lowCnt < c.n && det.rotCnt < c.n) det.phase = 0;
+  if (det.phase === 2 && now > det.possibleUntil) det.phase = 0;
+  if (det.state === "POSSIBLE" && det.phase === 0 && now > det.possibleUntil) setState("NORMAL", "no fall pattern detected");
+}
+
+// Mode switch
+document.querySelectorAll('input[name="mode"]').forEach(r => r.onchange = () => {
+  mode = r.value; resetDetector();
+  $("modeA").hidden = mode !== "A"; $("modeB").hidden = mode !== "B";
+  $("aiStatus").textContent = "AI MODEL: " + (AI_MODEL.connected ? "CONNECTED" : "NOT TRAINED / NOT CONNECTED");
+});
+
+// Charts: rolling 6-second window (300 readings at 50 Hz)
+function drawChart(cv, buf, minRange) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  g.strokeStyle = "#cfd8d3"; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+  let peak = minRange;
+  for (const r of buf) for (const x of r) peak = Math.max(peak, Math.abs(x));
+  ["#c0392b", "#1f6f5c", "#2a5db0"].forEach((col, k) => {
+    g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath();
+    buf.forEach((r, i) => { const x = i / 299 * w, y = h / 2 - r[k] / peak * (h / 2 - 8); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+  });
+  g.fillStyle = "#5f6f6a"; g.font = "11px sans-serif"; g.fillText("±" + peak.toFixed(0), 4, 12);
+}
+
+// Refresh Step 3 display and charts
+setInterval(() => {
+  const now = performance.now();
+  $("vSerial").textContent = !port ? "idle" : (now - lastRxTs < 1500 ? "reading data" : "connected, no data");
+  drawChart($("chA"), bufA, 12); drawChart($("chG"), bufG, 100);
+  const f = (id, n) => $(id).textContent = n == null ? "–" : n.toFixed(2);
+  const v = cur ? cur.v : [];
+  f("tAx", cur && v[1]); f("tAy", cur && v[2]); f("tAz", cur && v[3]);
+  f("tGx", cur && v[4]); f("tGy", cur && v[5]); f("tGz", cur && v[6]);
+  f("tAm", cur && cur.am); f("tGm", cur && cur.gm);
+  const label = { NORMAL: "NORMAL", POSSIBLE: "POSSIBLE FALL", FALL: "FALL DOWN" }[det.state];
+  $("detState").textContent = label; $("detState").className = det.state;
+  $("detDetail").textContent = `${det.detail}. Last possible fall: ${lastPossible}. Last fall event: ${lastFall}.`;
+}, 60);
+
+// Reset session: disconnect, clear live data and detector. Saved recordings are kept.
+$("btnReset").onclick = async () => {
+  if (port) await disconnect();
+  bufA.length = 0; bufG.length = 0; events.length = 0;
+  $("events").innerHTML = "<li>No events yet.</li>";
+  lastPossible = lastFall = "none"; resetDetector(); showError("");
+  note("Session reset. Live data and detector were cleared; saved recordings were not touched.");
+};
+</script>
+</body>
+</html>
