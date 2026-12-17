@@ -1,0 +1,29 @@
+Create a complete, self-contained HTML page in GitHub Chat that closely reproduces a dark robotic-arm vision-system dashboard:
+
+- Full-page dark navy background with a subtle blue radial glow and cyan grid-lined camera viewport.
+- Large cyan uppercase heading: “Robotic Arm Vision System.”
+- Instruction pill: “1. CONNECT ARDUINO → 2. START CAMERA → 3. PRESS VOICE BUTTON”
+- Yellow debug status bar displaying “Last signal sent” and “Person zone (stable).”
+- Three pill-shaped controls:
+  - Orange “Connect Arduino”
+  - Green “Start Camera”
+  - Purple “Voice ON (5 min)”
+- Status message below the controls.
+- A 1000×700 responsive mirrored live-video canvas with cyan corner brackets.
+- Left and right detection zones with dashed borders and labels “LEFT ZONE / CLEAR” and “RIGHT ZONE / CLEAR.”
+- Person detections should make their zone red with “PERSON”; recognized objects should make it green and display names such as “PHONE,” “SPOON,” “FORK,” “WHEEL,” or “CUP.”
+- Draw cyan or red detection boxes and confidence labels directly onto the camera canvas.
+- Add a viewport caption: “Vision feed · mirrored” and “Model: standby.”
+
+Implement:
+- Web Serial connection at 9600 baud with a “Connect Arduino” button.
+- Send serial commands `L`, `R`, or `C`; send `C` when no detection is stable.
+- Camera activation after Arduino connection.
+- TensorFlow.js and COCO-SSD Lite MobileNet loaded from CDN.
+- Live object detection at approximately 160 ms intervals with a 0.35 confidence threshold.
+- Stable detection handling that clears a zone after 850 ms without a matching detection.
+- Five-minute browser speech recognition for commands such as “find person,” “find phone,” “find spoon,” “find fork,” “find wheel,” or “find cup.”
+- Map detected people and supported objects to the left or right zone and send the corresponding serial command.
+- Graceful handling of unsupported browsers, denied permissions, disconnected serial ports, and failed model or camera initialization.
+- Responsive and accessible markup with appropriate button states, status updates, live regions, focus styles, and reduced-motion support.
+- Use only HTML, CSS, and JavaScript; include the required TensorFlow, COCO-SSD, and MediaPipe Camera utility CDN scripts.
