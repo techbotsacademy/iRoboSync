@@ -33,6 +33,7 @@
   .primary{background:var(--ink);color:#fff;border-color:var(--ink)}
   .b-normal{background:var(--normal);color:#fff;border-color:var(--normal)}
   .b-fall{background:var(--fall);color:#fff;border-color:var(--fall)}
+  .b-warn{background:var(--warn);color:#fff;border-color:var(--warn)}
   #status{display:inline-flex;align-items:center;gap:8px;font-weight:600}
   #dot{width:11px;height:11px;border-radius:50%;background:#9aa7a2}
   #dot.on{background:var(--ok)} #dot.err{background:var(--fall)}
@@ -84,9 +85,11 @@
   #s4Dot.on{background:var(--ok)} #s4Dot.err{background:var(--fall)}
   #s4State{font-size:2rem;font-weight:700;padding:14px 18px;border-radius:10px;text-align:center;border:2px solid var(--line);background:#fff;margin-top:12px}
   #s4State.NORMAL{background:var(--normal-bg);color:var(--normal);border-color:var(--normal)}
+  #s4State.POSSIBLE{background:#fbefd2;color:#7a5200;border-color:var(--warn)}
   #s4State.FALL{background:var(--fall);color:#fff;border-color:#7a2615;box-shadow:0 0 0 4px var(--fall-bg)}
   .preview{padding:12px 14px;border-radius:8px;background:#fff;border:1px dashed var(--line);font-size:1.05rem}
   .preview.on{border:2px solid var(--fall);background:var(--fall-bg);color:#5c1a0d;font-weight:600}
+  .preview.warn{border:2px solid var(--warn);background:#fbefd2;color:#5c3f00;font-weight:600}
   .preview.off{color:var(--muted);font-style:italic}
   .s4form label{display:block;font-weight:600;margin-bottom:4px}
   .s4form input[type=url]{flex:1;min-width:240px;padding:9px 10px;font:inherit;border:1px solid var(--line);border-radius:7px}
@@ -173,6 +176,8 @@
     <div class="bar" style="margin:12px 0">
       <button class="primary" id="btnZip">Download All Samples (ZIP)</button>
       <button id="btnVerify">Verify dataset</button>
+      <button id="btnImport">Import CSV files</button>
+      <input id="fileImport" type="file" accept=".csv" multiple hidden>
     </div>
     <div class="tbl">
       <table>
@@ -181,6 +186,7 @@
       </table>
     </div>
     <div id="emptyMsg" class="empty">No recordings yet. Connect the ESP32, then start a NORMAL or FALL recording.</div>
+    <p class="meta">Recordings are saved inside this browser for this exact page address (for example localhost:5500). If you open the page from a different address or port, the list looks empty: download the CSV files there and use <b>Import CSV files</b> here. File names must start with NORMAL or FALL.</p>
   </section>
 
   <section class="panel" id="previewPanel" hidden>
@@ -267,6 +273,7 @@
 
     <div id="s4State" class="NORMAL" role="status" aria-live="assertive">NORMAL</div>
     <div class="meta" id="s4Hint">Connect the ESP32 to start monitoring.</div>
+    <div class="meta" id="s4Wifi">ESP32 Wi-Fi: unknown (waiting for a status message from the ESP32)</div>
 
     <h2 style="margin-top:16px">Automatic alert message preview</h2>
     <div id="s4Preview" class="preview off">No fall detected, so no alert message has been generated.</div>
@@ -280,7 +287,12 @@
       <div class="meta" id="topicMsg">Enter your own topic URL. It is stored only in this browser (localStorage).</div>
     </div>
 
-    <!-- The POST button is only shown while the existing detector reports FALL -->
+    <div class="modebar bar" style="margin-top:14px">
+      <label><input type="radio" name="via" value="esp32" checked> Send through the ESP32 (Wi-Fi) &ndash; recommended</label>
+      <label><input type="radio" name="via" value="browser"> Send from this computer (browser)</label>
+    </div>
+
+    <!-- The POST button is shown while the detector reports POSSIBLE FALL or FALL (hidden only for NORMAL) -->
     <div class="bar" id="postRow" style="margin-top:14px" hidden>
       <button id="btnPost" class="b-fall">POST ALERT</button>
       <span class="meta" style="margin:0">Nothing is sent until you click this button.</span>
@@ -437,10 +449,32 @@ async function readLoop() {
 }
 
 function handleLine(line) {
+  const msg = line.trim();
+  if (msg.startsWith("#")) { handleStatus(msg); return; }   // status lines never become sensor data
   const v = parseLine(line);
-  if (!v) { if (line.trim()) badLines++; return; }  // ignore boot messages / partial lines
+  if (!v) { if (msg) badLines++; return; }  // ignore boot messages / partial lines
   latest = v; hzCount++; onReading(v);
   if (rec) rec.rows.push(v);                         // store the real reading as-is
+}
+
+// Status messages from the ESP32 (all start with '#'). Notification replies are handled here only.
+function handleStatus(msg) {
+  let m;
+  if (/^#NTFY_OK\b/.test(msg)) {
+    finishSend("success", "SUCCESS: the ESP32 reports that ntfy accepted the alert (" + msg.slice(1) + ") at " + new Date().toLocaleTimeString() + ". Devices subscribed to this topic should now show it.");
+  } else if ((m = msg.match(/^#NTFY_ERROR\b:?\s*(.*)$/))) {
+    finishSend("error", "ERROR: the ESP32 could not send the alert. " + (m[1] || "Unknown reason."));
+  } else if ((m = msg.match(/^#CMD_ERROR\b:?\s*(.*)$/))) {
+    finishSend("error", "ERROR: the ESP32 did not understand the command (" + (m[1] || "unknown") + "). Upload the new ESP32_Fall_Alert.ino firmware.");
+  } else if (/^#NTFY_SENDING\b/.test(msg)) {
+    if (sending) setSend("sending", "The ESP32 is contacting ntfy over Wi-Fi… (sensor data keeps streaming)");
+  } else if ((m = msg.match(/^#WIFI_CONNECTED\b:?\s*(.*)$/))) {
+    $("s4Wifi").textContent = "ESP32 Wi-Fi: connected " + m[1];
+  } else if (/^#WIFI_CONNECTING\b/.test(msg)) {
+    $("s4Wifi").textContent = "ESP32 Wi-Fi: connecting… (check the Wi-Fi name and password in the firmware)";
+  } else if (/^#WIFI_DISCONNECTED\b/.test(msg)) {
+    $("s4Wifi").textContent = "ESP32 Wi-Fi: NOT connected. Alerts through the ESP32 will fail.";
+  }
 }
 
 async function disconnect() {
@@ -452,6 +486,7 @@ async function disconnect() {
 async function finishDisconnect() {
   // If a recording was running, stop and validate it before the port goes away
   if (rec) await stopRecording("Connection ended during recording. ");
+  if (sending && sendVia === "esp32") finishSend("error", "Connection to the ESP32 was lost before it replied. The alert may NOT have been sent.");
   try { if (port) await port.close(); } catch (_) {}
   port = null; reader = null; keepReading = false; latest = null; resetDetector();
   setStatus("Disconnected", ""); $("btnConnect").disabled = false; $("btnDisconnect").disabled = true;
@@ -808,10 +843,13 @@ $("btnReset").onclick = async () => {
    section only reads det.state and never changes it.
    ===================================================================== */
 const FALL_MESSAGE = "🚨 EMERGENCY ALERT: Grandpa has fallen down! Please check on him immediately.";
+const POSSIBLE_MESSAGE = "WARNING: Possible fall detected. Please check on Grandpa immediately.";
+const ACK_TIMEOUT_MS = 30000;               // wait this long for #NTFY_OK / #NTFY_ERROR from the ESP32
 const TOPIC_KEY = "ntfyTopicUrl";          // localStorage key for the saved topic URL
 const POST_TIMEOUT_MS = 10000;             // give up on the request after 10 seconds
-let sending = false;                       // true while a POST is in flight
-let wasFall = false;                       // used to reset the status when a new fall starts
+let sending = false;                       // true from the click until the reply (or timeout): blocks duplicate clicks
+let sendVia = "esp32";                     // "esp32" or "browser" for the request in flight
+let lastLevel = "NORMAL";                  // used to reset the status text when the alert level changes
 
 // ==== S4-PURE-START (no DOM access: validation and error text) ====
 // ntfy reserves some names on its own server; they cannot be used as topics
@@ -899,38 +937,107 @@ function setSend(kind, text) {
   e.textContent = text;
 }
 
-// ---------- POST the alert (only runs from a click on the POST ALERT button) ----------
+// ---------- Import CSV files back into the dataset ----------
+$("btnImport").onclick = () => $("fileImport").click();
+$("fileImport").onchange = async e => {
+  const files = [...e.target.files]; e.target.value = "";
+  let ok = 0; const bad = [];
+  for (const f of files) {
+    const m = f.name.toUpperCase().match(/^(NORMAL|FALL)[._-]/);
+    if (!m) { bad.push(f.name + ": file name must start with NORMAL or FALL"); continue; }
+    const lines = (await f.text()).split(/\r?\n/).filter(l => l.trim() !== "");
+    if (!lines.length || lines[0].trim() !== HEADER) { bad.push(f.name + ": wrong header"); continue; }
+    const rows = []; let invalid = false;
+    for (const l of lines.slice(1)) { const v = parseLine(l); if (!v) { invalid = true; break; } rows.push(v); }
+    if (invalid) { bad.push(f.name + ": contains an invalid row"); continue; }
+    if (rows.length < MIN_ROWS) { bad.push(f.name + ": only " + rows.length + " readings (minimum " + MIN_ROWS + ")"); continue; }
+    const all = await dbAll(), label = m[1];
+    try { await dbPut({ id: nextSampleId(label, all), label, createdAt: new Date().toISOString(), rows }); ok++; }
+    catch (err) { bad.push(f.name + ": could not save (" + err.message + ")"); }
+  }
+  await refresh();
+  note(`Imported ${ok} of ${files.length} file(s).` + (bad.length ? " Problems: " + bad.join("; ") : ""));
+};
+
+// ---------- Which alert is active? (null while NORMAL) ----------
+function currentAlert() {
+  if (det.state === "FALL") return { level: "FALL", text: FALL_MESSAGE };
+  if (det.state === "POSSIBLE") return { level: "POSSIBLE", text: POSSIBLE_MESSAGE };
+  return null;
+}
+
+// Ends the "waiting" state with a final result (success or error). Re-enables the button.
+let ntfyAckTimer = null;
+function finishSend(kind, text) {
+  if (ntfyAckTimer) { clearTimeout(ntfyAckTimer); ntfyAckTimer = null; }
+  const wasSending = sending;
+  sending = false;
+  setSend(kind, wasSending ? text : "(late reply) " + text);
+  refreshStep4();
+}
+
+// ---------- Send the alert (only runs from a click on POST ALERT) ----------
 async function postAlert() {
-  if (sending) return;                                   // ignore repeated clicks while a request is running
-  if (det.state !== "FALL") { setSend("error", "ERROR: no fall is currently detected, so nothing was sent."); return; }
+  if (sending) return;                                   // ignore repeated clicks while waiting for a reply
+  const alertNow = currentAlert();
+  if (!alertNow) { setSend("error", "ERROR: status is NORMAL, so there is nothing to send."); return; }
   const v = validateTopicUrl($("ntfyUrl").value);
   if (!v.ok) { setSend("error", "ERROR: " + v.error); return; }
+  const via = (document.querySelector('input[name="via"]:checked') || { value: "esp32" }).value;
 
-  sending = true; refreshStep4();
-  setSend("sending", `SENDING… posting the alert to ${v.host}/${v.topic}`);
+  if (via === "browser") {
+    sending = true; sendVia = "browser"; refreshStep4();
+    await sendViaBrowser(v, alertNow.text);
+    return;
+  }
+
+  // ---- through the ESP32 (it posts to ntfy.sh over its own Wi-Fi) ----
+  if (v.host !== "ntfy.sh") { setSend("error", "ERROR: the ESP32 firmware posts to ntfy.sh only. Use a https://ntfy.sh/... topic URL, or choose \"Send from this computer\"."); return; }
+  if (!port || !port.writable) { setSend("error", "ERROR: connect the ESP32 over USB first (Connect ESP32)."); return; }
+
+  sending = true; sendVia = "esp32"; refreshStep4();
+  setSend("sending", "Sending the command to the ESP32…");
+  try {
+    const writer = port.writable.getWriter();
+    try { await writer.write(new TextEncoder().encode(`NTFY|${v.topic}|${alertNow.text}\n`)); }
+    finally { writer.releaseLock(); }
+  } catch (err) {
+    finishSend("error", "ERROR: could not write to the ESP32: " + err.message);
+    return;
+  }
+  setSend("sending", `Command sent for topic "${v.topic}". Waiting for the ESP32 to confirm that ntfy accepted it… (not delivered yet)`);
+  if (ntfyAckTimer) clearTimeout(ntfyAckTimer);
+  ntfyAckTimer = setTimeout(() => {
+    ntfyAckTimer = null;
+    finishSend("error", "ERROR: no reply from the ESP32 within " + ACK_TIMEOUT_MS / 1000 + " seconds, so the alert may NOT have been sent. Check: (1) the new ESP32_Fall_Alert.ino is uploaded, (2) the Wi-Fi name/password in it are correct (see the Wi-Fi line above), (3) or choose \"Send from this computer\".");
+  }, ACK_TIMEOUT_MS);
+}
+
+// ---------- Send straight from the browser (fetch) ----------
+async function sendViaBrowser(v, text) {
+  setSend("sending", `SENDING… posting the alert via local proxy to ${v.host}/${v.topic}`);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), POST_TIMEOUT_MS);
   try {
-    const res = await fetch(v.url, {
+    const proxyUrl = `/ntfy-proxy?topic=${encodeURIComponent(v.topic)}`;
+    const res = await fetch(proxyUrl, {
       method: "POST",
       headers: { "Content-Type": "text/plain; charset=utf-8" },
-      body: FALL_MESSAGE,
+      body: text,
       signal: ctrl.signal
     });
     if (res.ok) {
-      // SUCCESS is shown only here: the server really answered with a 2xx status
       let id = "";
       try { const d = await res.json(); if (d && d.id) id = ` Message id: ${d.id}.`; } catch (_) {}
-      setSend("success", `SUCCESS: ntfy accepted the alert (HTTP ${res.status}) at ${new Date().toLocaleTimeString()}.${id} Devices subscribed to this topic should now show it.`);
+      finishSend("success", `SUCCESS: ntfy accepted the alert (HTTP ${res.status}) at ${new Date().toLocaleTimeString()}.${id} Devices subscribed to this topic should now show it.`);
     } else {
-      setSend("error", "ERROR: " + httpErrorText(res.status, v.host));
+      const errTxt = await res.text().catch(() => "");
+      finishSend("error", "ERROR: " + httpErrorText(res.status, v.host) + (errTxt ? " (" + errTxt + ")" : ""));
     }
   } catch (err) {
-    setSend("error", "ERROR: " + networkErrorText(err, v.host, navigator.onLine === false, location.protocol === "https:", v.insecure));
+    finishSend("error", "ERROR: " + networkErrorText(err, v.host, navigator.onLine === false, location.protocol === "https:", v.insecure));
   } finally {
     clearTimeout(timer);
-    sending = false;                                     // allow sending again if needed
-    refreshStep4();
   }
 }
 $("btnPost").onclick = postAlert;
@@ -951,26 +1058,30 @@ function refreshStep4() {
   const ids = ["s4AccX", "s4AccY", "s4AccZ", "s4GyroX", "s4GyroY", "s4GyroZ"];
   ids.forEach((id, i) => $(id).textContent = latest ? latest[i + 1].toFixed(2) : "–");
 
-  // Detection status comes straight from the existing Step 3 detector
-  const fall = det.state === "FALL";
-  $("s4State").textContent = fall ? "FALL DETECTED" : "NORMAL";
-  $("s4State").className = fall ? "FALL" : "NORMAL";
+  // Detection status comes straight from the existing Step 3 detector (NORMAL / POSSIBLE / FALL)
+  const lvl = det.state;
+  const alertNow = currentAlert();
+  $("s4State").textContent = lvl === "FALL" ? "FALL DETECTED" : lvl === "POSSIBLE" ? "POSSIBLE FALL" : "NORMAL";
+  $("s4State").className = lvl;
   if (mode === "B") $("s4Hint").textContent = "Step 3 Mode B is selected. The fall detector only runs in Mode A, so switch to Mode A to monitor for falls.";
   else if (!port) $("s4Hint").textContent = "Connect the ESP32 to start monitoring.";
-  else if (fall) $("s4Hint").textContent = "Fall detected by the Step 3 rule-based detector. Use Clear alert in Step 3 when the situation is handled.";
-  else if (det.state === "POSSIBLE") $("s4Hint").textContent = "A possible fall is being checked. An alert can be posted only after a confirmed FALL.";
+  else if (lvl === "FALL") $("s4Hint").textContent = "Fall detected by the Step 3 rule-based detector. Click POST ALERT to notify your devices. Use Clear alert in Step 3 when the situation is handled.";
+  else if (lvl === "POSSIBLE") $("s4Hint").textContent = "Possible fall: the detector is still checking. You can already click POST ALERT to send a warning.";
   else $("s4Hint").textContent = "Monitoring live readings with the Step 3 detector.";
 
-  // Message preview, POST button visibility and sending state
-  $("s4Preview").textContent = fall ? FALL_MESSAGE : "No fall detected, so no alert message has been generated.";
-  $("s4Preview").className = "preview " + (fall ? "on" : "off");
-  $("postRow").hidden = !fall;
+  // Message preview and POST button: visible for POSSIBLE and FALL, hidden for NORMAL
+  $("s4Preview").textContent = alertNow ? alertNow.text : "No fall detected, so no alert message has been generated.";
+  $("s4Preview").className = "preview " + (lvl === "FALL" ? "on" : lvl === "POSSIBLE" ? "warn" : "off");
+  $("postRow").hidden = !alertNow;
   $("btnPost").disabled = sending;
-  $("btnPost").textContent = sending ? "Sending…" : "POST ALERT";
+  $("btnPost").className = lvl === "POSSIBLE" ? "b-warn" : "b-fall";
+  $("btnPost").textContent = sending ? "Waiting for reply…" : "POST ALERT";
 
-  // A new fall starts: do not leave an old SUCCESS/ERROR on screen
-  if (fall && !wasFall && !sending) setSend("", "Fall detected. Enter your ntfy topic URL and click POST ALERT to notify your devices.");
-  wasFall = fall;
+  // The alert level changed: do not leave an old SUCCESS/ERROR on screen
+  if (lvl !== lastLevel && !sending && alertNow) {
+    setSend("", (lvl === "FALL" ? "Fall detected." : "Possible fall detected.") + " Enter your ntfy topic URL and click POST ALERT to notify your devices.");
+  }
+  lastLevel = lvl;
 }
 setInterval(refreshStep4, 100);
 refreshStep4();
