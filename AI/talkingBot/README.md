@@ -12,8 +12,9 @@ Install the **ArduinoJson** library through the Arduino IDE:
 `Sketch → Include Library → Manage Libraries → Search ArduinoJson → Install`
 
 The sketch uses Groq's Chat Completions endpoint and the `openai/gpt-oss-20b` model.
-*/
+
 ```
+*/
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -162,9 +163,9 @@ void askGroq(String userQuestion) {
 
   https.end();
 }
+/*
 ```
 
-/*
 ## 3. Upload and Test
 1. Replace `YOUR_WIFI_NAME` with your Wi-Fi SSID.
 2. Replace `YOUR_WIFI_PASSWORD` with your Wi-Fi password.
