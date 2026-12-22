@@ -1,14 +1,19 @@
-/*1. Prerequisites
+## 1. Prerequisites
 - ESP32 DevKit (ESP32-WROOM)
 - Arduino IDE
 - Wi-Fi connection
 - Groq API key
 
-[https://console.groq.com/keys](https://console.groq.com/keys)
+Get your API key from [Groq Console](https://console.groq.com/keys).
 
-Get your API key from Groq Console.
-*/
-```
+## 2. ESP32 Arduino Code
+Install the **ArduinoJson** library through the Arduino IDE:
+
+`Sketch → Include Library → Manage Libraries → Search ArduinoJson → Install`
+
+The sketch uses Groq's Chat Completions endpoint and the `openai/gpt-oss-20b` model.
+
+```cpp
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -23,7 +28,7 @@ const char* GROQ_API_KEY = "YOUR_GROQ_API_KEY";
 
 // Groq API endpoint
 const char* GROQ_URL =
-  "https://api.groq.com/openai/v1/chat/completions";
+  "[https://api.groq.com/openai/v1/chat/completions](https://api.groq.com/openai/v1/chat/completions)";
 
 // Available model
 const char* MODEL = "openai/gpt-oss-20b";
@@ -54,20 +59,16 @@ void setup() {
 }
 
 void loop() {
-
   // Read question from Serial Monitor
   while (Serial.available()) {
-
     char c = Serial.read();
 
     if (c == '\n' || c == '\r') {
-
       if (question.length() > 0) {
         askGroq(question);
         question = "";
         Serial.println("\nEnter another question:");
       }
-
     } else {
       if (question.length() < 500) {
         question += c;
@@ -77,7 +78,6 @@ void loop() {
 }
 
 void askGroq(String userQuestion) {
-
   if (WiFi.status() != WL_CONNECTED) {
     Serial.println("WiFi disconnected!");
     return;
@@ -100,15 +100,10 @@ void askGroq(String userQuestion) {
   }
 
   https.addHeader("Content-Type", "application/json");
-
-  https.addHeader(
-    "Authorization",
-    String("Bearer ") + GROQ_API_KEY
-  );
+  https.addHeader("Authorization", String("Bearer ") + GROQ_API_KEY);
 
   // Prepare JSON request
   JsonDocument requestDoc;
-
   requestDoc["model"] = MODEL;
   requestDoc["max_completion_tokens"] = 512;
 
@@ -134,41 +129,32 @@ void askGroq(String userQuestion) {
   Serial.println(httpResponseCode);
 
   if (httpResponseCode > 0) {
-
     String response = https.getString();
 
     if (httpResponseCode == HTTP_CODE_OK) {
-
       // Parse Groq response
       JsonDocument responseDoc;
-
-      DeserializationError error =
-        deserializeJson(responseDoc, response);
+      DeserializationError error = deserializeJson(responseDoc, response);
 
       if (error) {
         Serial.print("JSON parsing failed: ");
         Serial.println(error.c_str());
       } else {
-
         const char* answer =
           responseDoc["choices"][0]["message"]["content"];
 
         Serial.println("\n========== GROQ AI ANSWER ==========");
-
         if (answer != nullptr) {
           Serial.println(answer);
         } else {
           Serial.println("No answer received.");
         }
-
         Serial.println("====================================");
       }
-
     } else {
       Serial.println("Groq API Error:");
       Serial.println(response);
     }
-
   } else {
     Serial.print("HTTP request failed: ");
     Serial.println(https.errorToString(httpResponseCode));
@@ -177,19 +163,11 @@ void askGroq(String userQuestion) {
   https.end();
 }
 ```
-/*
-2. ESP32 Arduino code
-Install the ArduinoJson library through Arduino IDE:
 
-Sketch → Include Library → Manage Libraries → Search ArduinoJson → Install
-
-The sketch uses Groq's Chat Completions endpoint and the currently listed openai/gpt-oss-20b model. 
-GroqDocs+1
-
-3. Upload and test
-1. Replace YOUR_WIFI_NAME with your Wi-Fi SSID.
-2. Replace YOUR_WIFI_PASSWORD.
-3. Replace YOUR_GROQ_API_KEY.
+## 3. Upload and Test
+1. Replace `YOUR_WIFI_NAME` with your Wi-Fi SSID.
+2. Replace `YOUR_WIFI_PASSWORD` with your Wi-Fi password.
+3. Replace `YOUR_GROQ_API_KEY` with your Groq API key.
 4. Select your ESP32 board and COM port.
 5. Upload the sketch.
-6. Open Serial Monitor.*/
+6. Open the Serial Monitor (set to `115200` baud and **Both NL & CR** or **Newline**).
