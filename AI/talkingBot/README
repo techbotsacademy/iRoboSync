@@ -8,6 +8,7 @@
 
 Get your API key from Groq Console.
 */
+```
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -175,6 +176,7 @@ void askGroq(String userQuestion) {
 
   https.end();
 }
+```
 /*
 2. ESP32 Arduino code
 Install the ArduinoJson library through Arduino IDE:
