@@ -1,4 +1,4 @@
-/*## 1. Prerequisites
+## 1. Prerequisites
 - ESP32 DevKit (ESP32-WROOM)
 - Arduino IDE
 - Wi-Fi connection
@@ -14,7 +14,6 @@ Install the **ArduinoJson** library through the Arduino IDE:
 The sketch uses Groq's Chat Completions endpoint and the `openai/gpt-oss-20b` model.
 
 ```
-*/
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -205,7 +204,7 @@ void askGroq(String userQuestion) {
 
   https.end();
 }
-/*
+
 ```
 
 ## 3. Upload and Test
@@ -215,4 +214,3 @@ void askGroq(String userQuestion) {
 4. Select your ESP32 board and COM port.
 5. Upload the sketch.*/
 6. Open the Serial Monitor (set to `115200` baud and **Both NL & CR** or **Newline**).
-*/
